@@ -1,7 +1,7 @@
 'use client'
 
 import { Canvas, useFrame } from '@react-three/fiber'
-import { forwardRef, Suspense, useMemo, useRef } from 'react'
+import { forwardRef, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { MutableRefObject } from 'react'
 
@@ -23,19 +23,113 @@ const PADDLE_X = 4.72
 const PADDLE_LIMIT = 1.48
 
 export function ArenaScene(props: ArenaSceneProps) {
+  const [webglAvailable, setWebglAvailable] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: true })
+    setWebglAvailable(Boolean(context))
+    context?.getExtension('WEBGL_lose_context')?.loseContext()
+  }, [])
+
   return (
     <div className="three-stage" aria-label="Animated 3D ping pong game arena">
-      <Canvas camera={{ position: [0, 0, 15.8], fov: 37 }} dpr={[1, 1.5]} gl={{ alpha: true, antialias: true }}>
-        <Suspense fallback={null}>
-          <color attach="background" args={['#080d19']} />
-          <ambientLight intensity={1.4} />
-          <directionalLight position={[-3, 5, 8]} intensity={3.5} color="#ffffff" />
-          <pointLight position={[-5, 1.8, 2]} intensity={13} color="#28d8ff" distance={10} />
-          <pointLight position={[5, -1.7, 2]} intensity={11} color="#ff4566" distance={10} />
-          <ArenaObjects {...props} />
-        </Suspense>
-      </Canvas>
+      {webglAvailable === true ? (
+        <Canvas shadows camera={{ position: [0, -1.8, 15.8], fov: 37 }} dpr={[1, 1.5]} gl={{ alpha: true, antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.95 }}>
+          <Suspense fallback={null}>
+            <color attach="background" args={['#080d19']} />
+            <ambientLight intensity={0.5} />
+            <hemisphereLight args={['#eef4fb', '#111b2c', 0.85]} />
+            <directionalLight position={[-3, 6, 8]} intensity={2.2} color="#eef4fb" castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024} shadow-bias={-0.0002} />
+            <spotLight position={[0, 5.5, 7]} intensity={22} angle={0.48} penumbra={0.88} distance={20} decay={2} color="#eef4fb" />
+            <pointLight position={[-5, 1.8, 2]} intensity={8.5} color="#28d8ff" distance={9} />
+            <pointLight position={[5, -1.7, 2]} intensity={7} color="#ff4566" distance={9} />
+            <pointLight position={[0, 4.3, -2.5]} intensity={7} color="#28d8ff" distance={9} />
+            <ArenaObjects {...props} />
+          </Suspense>
+        </Canvas>
+      ) : webglAvailable === false ? (
+        <CanvasFallback {...props} />
+      ) : (
+        <div className="arena-loading" aria-hidden="true" />
+      )}
       <div className="arena-scanline" aria-hidden="true" />
+    </div>
+  )
+}
+
+function CanvasFallback({ active, mode, inputs, onPoint, onRally, soundOn }: ArenaSceneProps) {
+  const physics = useRef({ x: 0, y: 0.1, vx: 4.7, vy: 1.75, left: 0, right: 0, elapsed: 0 })
+  const [frame, setFrame] = useState(physics.current)
+
+  useEffect(() => {
+    let animationFrame = 0
+    let lastTime = 0
+    const tick = (time: number) => {
+      const dt = Math.min((time - (lastTime || time)) / 1000, 0.035)
+      lastTime = time
+      const state = physics.current
+      state.elapsed += dt
+      if (active) {
+        const controls = inputs.current
+        if (controls.leftUp) state.left = Math.min(1.5, state.left + dt * 4.8)
+        if (controls.leftDown) state.left = Math.max(-1.5, state.left - dt * 4.8)
+        if (mode !== 'duel') state.right += (state.y - state.right) * Math.min(1, dt * (mode === 'practice' ? 0.85 : 1.45))
+        else {
+          if (controls.rightUp) state.right = Math.min(1.5, state.right + dt * 4.8)
+          if (controls.rightDown) state.right = Math.max(-1.5, state.right - dt * 4.8)
+        }
+        state.x += state.vx * dt
+        state.y += state.vy * dt
+        if (state.y > 1.7 || state.y < -1.7) {
+          state.vy *= -1
+          state.y = Math.max(-1.7, Math.min(1.7, state.y))
+        }
+        if (state.vx < 0 && state.x < -4.55 && state.x > -4.9 && Math.abs(state.y - state.left) < 0.65) {
+          state.vx = Math.abs(state.vx) * 1.035
+          state.vy += (state.y - state.left) * 1.2
+          if (soundOn) onRally()
+        }
+        if (state.vx > 0 && state.x > 4.55 && state.x < 4.9 && Math.abs(state.y - state.right) < 0.65) {
+          state.vx = -Math.abs(state.vx) * 1.035
+          state.vy += (state.y - state.right) * 1.2
+          if (soundOn) onRally()
+        }
+        if (state.x < -5.5 || state.x > 5.5) {
+          const scorer: PlayerSide = state.x < 0 ? 'right' : 'left'
+          onPoint(scorer)
+          state.x = 0
+          state.y = 0.08
+          state.vx = scorer === 'left' ? -4.7 : 4.7
+          state.vy = (Math.random() - 0.5) * 2.2
+        }
+      } else {
+        state.left = Math.sin(state.elapsed * 0.8) * 0.16
+        state.right = Math.sin(state.elapsed * 0.8 + 1.5) * 0.16
+        state.x = Math.sin(state.elapsed * 0.76) * 0.7
+        state.y = Math.sin(state.elapsed * 1.6) * 0.4
+      }
+      if (Math.floor(time / 40) !== Math.floor((time - dt * 1000) / 40)) setFrame({ ...state })
+      animationFrame = requestAnimationFrame(tick)
+    }
+    animationFrame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(animationFrame)
+  }, [active, inputs, mode, onPoint, onRally, soundOn])
+
+  const particles = Array.from({ length: 19 }, (_, index) => ({ left: `${(index * 47 + 11) % 97}%`, top: `${(index * 31 + 17) % 89}%`, delay: `${(index % 5) * -0.7}s` }))
+  return (
+    <div className="fallback-stage" aria-label="Animated ping pong arena">
+      {particles.map((particle, index) => <i key={index} className={`fallback-particle ${index % 4 === 0 ? 'particle-red' : ''}`} style={particle} />)}
+      <div className="fallback-table">
+        <i className="fallback-center-line" />
+        <i className="fallback-side-line fallback-top-line" />
+        <i className="fallback-side-line fallback-bottom-line" />
+        <i className="fallback-paddle fallback-paddle-blue" style={{ top: `${50 - frame.left * 21}%` }} />
+        <i className="fallback-paddle fallback-paddle-red" style={{ top: `${50 - frame.right * 21}%` }} />
+        <i className="fallback-ball" style={{ left: `${50 + frame.x * 7.2}%`, top: `${50 - frame.y * 21}%` }} />
+        <i className="fallback-ball-trail" style={{ left: `${50 + (frame.x - Math.sign(frame.vx) * 0.18) * 7.2}%`, top: `${50 - (frame.y - frame.vy * 0.035) * 21}%` }} />
+      </div>
+      <div className="fallback-base" />
     </div>
   )
 }
@@ -165,7 +259,7 @@ function ArenaObjects({ active, mode, inputs, onPoint, onRally, soundOn }: Arena
       </mesh>
       <mesh position={[0, 0, 0.085]}>
         <boxGeometry args={[0.027, TABLE_HEIGHT - 0.14, 0.035]} />
-        <meshStandardMaterial color="#a9f5ff" emissive="#28d8ff" emissiveIntensity={2.4} />
+        <meshStandardMaterial color="#a9f5ff" emissive="#28d8ff" emissiveIntensity={1.65} />
       </mesh>
       <mesh position={[0, TABLE_HEIGHT / 2 - 0.08, 0.09]}><boxGeometry args={[TABLE_WIDTH - 0.15, 0.025, 0.035]} /><meshStandardMaterial color="#4edfff" emissive="#28d8ff" emissiveIntensity={1.15} /></mesh>
       <mesh position={[0, -TABLE_HEIGHT / 2 + 0.08, 0.09]}><boxGeometry args={[TABLE_WIDTH - 0.15, 0.025, 0.035]} /><meshStandardMaterial color="#4edfff" emissive="#28d8ff" emissiveIntensity={1.15} /></mesh>
@@ -196,15 +290,15 @@ function ArenaObjects({ active, mode, inputs, onPoint, onRally, soundOn }: Arena
 const Paddle = forwardRef<THREE.Group, { color: string; x: number }>(function Paddle({ color, x }, ref) {
   return (
     <group ref={ref} position={[x, 0, 0.27]}>
-      <mesh position={[0, 0, -0.02]} castShadow>
+      <mesh position={[0, 0, -0.02]} rotation={[Math.PI / 2, 0, 0]} castShadow>
         <cylinderGeometry args={[0.34, 0.34, 0.12, 32]} />
-        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.7} metalness={0.42} roughness={0.24} />
+        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.05} metalness={0.5} roughness={0.2} />
       </mesh>
-      <mesh position={[0, -0.37, -0.03]} rotation={[0, 0, Math.PI / 2]} castShadow>
+      <mesh position={[0, -0.37, -0.03]} castShadow>
         <cylinderGeometry args={[0.095, 0.11, 0.55, 18]} />
         <meshStandardMaterial color="#d9e8f2" metalness={0.64} roughness={0.26} />
       </mesh>
-      <mesh position={[0, 0, 0.045]}>
+      <mesh position={[0, 0, 0.045]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.25, 0.25, 0.018, 32]} />
         <meshStandardMaterial color="#eafaff" emissive={color} emissiveIntensity={0.3} metalness={0.12} roughness={0.25} />
       </mesh>
