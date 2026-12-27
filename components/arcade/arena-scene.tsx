@@ -35,13 +35,16 @@ export function ArenaScene(props: ArenaSceneProps) {
   return (
     <div className="three-stage" aria-label="Animated 3D ping pong game arena">
       {webglAvailable === true ? (
-        <Canvas shadows camera={{ position: [0, -1.8, 15.8], fov: 37 }} dpr={[1, 1.5]} gl={{ alpha: true, antialias: true }}>
+        <Canvas shadows camera={{ position: [0, -1.8, 15.8], fov: 37 }} dpr={[1, 1.5]} gl={{ alpha: true, antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.95 }}>
           <Suspense fallback={null}>
             <color attach="background" args={['#080d19']} />
-            <ambientLight intensity={1.4} />
-            <directionalLight position={[-3, 5, 8]} intensity={3.5} color="#ffffff" castShadow shadow-mapSize-width={512} shadow-mapSize-height={512} />
-            <pointLight position={[-5, 1.8, 2]} intensity={13} color="#28d8ff" distance={10} />
-            <pointLight position={[5, -1.7, 2]} intensity={11} color="#ff4566" distance={10} />
+            <ambientLight intensity={0.5} />
+            <hemisphereLight args={['#eef4fb', '#111b2c', 0.85]} />
+            <directionalLight position={[-3, 6, 8]} intensity={2.2} color="#eef4fb" castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024} shadow-bias={-0.0002} />
+            <spotLight position={[0, 5.5, 7]} intensity={22} angle={0.48} penumbra={0.88} distance={20} decay={2} color="#eef4fb" />
+            <pointLight position={[-5, 1.8, 2]} intensity={8.5} color="#28d8ff" distance={9} />
+            <pointLight position={[5, -1.7, 2]} intensity={7} color="#ff4566" distance={9} />
+            <pointLight position={[0, 4.3, -2.5]} intensity={7} color="#28d8ff" distance={9} />
             <ArenaObjects {...props} />
           </Suspense>
         </Canvas>
@@ -256,7 +259,7 @@ function ArenaObjects({ active, mode, inputs, onPoint, onRally, soundOn }: Arena
       </mesh>
       <mesh position={[0, 0, 0.085]}>
         <boxGeometry args={[0.027, TABLE_HEIGHT - 0.14, 0.035]} />
-        <meshStandardMaterial color="#a9f5ff" emissive="#28d8ff" emissiveIntensity={2.4} />
+        <meshStandardMaterial color="#a9f5ff" emissive="#28d8ff" emissiveIntensity={1.65} />
       </mesh>
       <mesh position={[0, TABLE_HEIGHT / 2 - 0.08, 0.09]}><boxGeometry args={[TABLE_WIDTH - 0.15, 0.025, 0.035]} /><meshStandardMaterial color="#4edfff" emissive="#28d8ff" emissiveIntensity={1.15} /></mesh>
       <mesh position={[0, -TABLE_HEIGHT / 2 + 0.08, 0.09]}><boxGeometry args={[TABLE_WIDTH - 0.15, 0.025, 0.035]} /><meshStandardMaterial color="#4edfff" emissive="#28d8ff" emissiveIntensity={1.15} /></mesh>
@@ -289,7 +292,7 @@ const Paddle = forwardRef<THREE.Group, { color: string; x: number }>(function Pa
     <group ref={ref} position={[x, 0, 0.27]}>
       <mesh position={[0, 0, -0.02]} rotation={[Math.PI / 2, 0, 0]} castShadow>
         <cylinderGeometry args={[0.34, 0.34, 0.12, 32]} />
-        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.7} metalness={0.42} roughness={0.24} />
+        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.05} metalness={0.5} roughness={0.2} />
       </mesh>
       <mesh position={[0, -0.37, -0.03]} castShadow>
         <cylinderGeometry args={[0.095, 0.11, 0.55, 18]} />
