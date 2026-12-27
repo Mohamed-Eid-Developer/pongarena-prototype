@@ -27,7 +27,7 @@ type GameMode = 'duel' | 'practice' | 'cpu'
 
 const MODES: { id: GameMode; name: string; eyebrow: string; detail: string; icon: typeof Gamepad2 }[] = [
   { id: 'duel', name: 'Two player', eyebrow: 'LOCAL CO-OP', detail: 'Two hands. One table. No excuses.', icon: Gamepad2 },
-  { id: 'practice', name: 'Practice', eyebrow: 'SOLO SESSION', detail: 'Find your rhythm against the wall.', icon: Gauge },
+  { id: 'practice', name: 'Practice', eyebrow: 'SOLO SESSION', detail: 'Find your rhythm against a steady return.', icon: Gauge },
   { id: 'cpu', name: 'AI opponent', eyebrow: 'PROTOTYPE', detail: 'Take on a reactive computer player.', icon: Cpu },
 ]
 
@@ -43,6 +43,7 @@ export function ArcadeGame() {
   const [mode, setMode] = useState<GameMode>('duel')
   const [countdown, setCountdown] = useState(3)
   const [scores, setScores] = useState({ left: 0, right: 0 })
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [winner, setWinner] = useState<PlayerSide | null>(null)
   const [soundOn, setSoundOn] = useState(false)
   const [pressedKeys, setPressedKeys] = useState<Set<string>>(() => new Set())
@@ -50,13 +51,21 @@ export function ArcadeGame() {
   const audio = useRef<AudioContext | null>(null)
   const scoreTotal = scores.left + scores.right
   const progress = Math.min(100, (scoreTotal / 7) * 100)
+  const matchClock = `${Math.floor(elapsedSeconds / 60).toString().padStart(2, '0')}:${(elapsedSeconds % 60).toString().padStart(2, '0')}`
 
   const startCountdown = useCallback((clearScores = false) => {
     if (clearScores) setScores({ left: 0, right: 0 })
     setWinner(null)
+    setElapsedSeconds(0)
     setCountdown(3)
     setStatus('countdown')
   }, [])
+
+  useEffect(() => {
+    if (status !== 'playing') return
+    const timer = window.setInterval(() => setElapsedSeconds((seconds) => seconds + 1), 1000)
+    return () => window.clearInterval(timer)
+  }, [status])
 
   useEffect(() => {
     if (status !== 'countdown') return
@@ -187,7 +196,7 @@ export function ArcadeGame() {
           </div>
 
           <div className={`arena-frame ${status === 'playing' ? 'arena-live' : ''}`}>
-            <div className="arena-topline"><span><span className="arena-status-dot" /> {statusLabel}</span><span>00:{String(Math.floor(scoreTotal * 17 + (status === 'playing' ? 24 : 0))).padStart(2, '0')}</span></div>
+            <div className="arena-topline"><span><span className="arena-status-dot" /> {statusLabel}</span><span>{matchClock}</span></div>
             <ArenaScene
               active={status === 'playing'}
               mode={mode}
